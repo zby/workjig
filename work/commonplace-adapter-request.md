@@ -1,0 +1,9 @@
+# Handoff: let Commonplace use Workjig’s Claude adapter
+
+Antigravity is **not blocked**: Commonplace can use Workjig 0.5.0’s `agy_worker` and `parse_evidence` now. Please assess the next blocker, `claude_worker`, before we replace the Commonplace Claude command builder. This is a consumer request, not approval to settle a new public API or publish a release.
+
+**Concrete need:** allow the caller to specify Claude reasoning effort and explicit denied tools alongside allowed tools and permission mode. For example, Commonplace’s `kb/instructions/review-profiles.yaml` requests medium effort, allows reads and restricts Edit/Write to review output paths, and denies Bash and NotebookEdit. Omitting Bash from the allowlist is not equivalent to denying it: project settings already allow some Bash commands. Task profiles grant specific Bash commands instead. Keep those policy choices in Commonplace; Workjig should encode them faithfully, not pick them.
+
+**Acceptance example:** a deterministic factory test shows the caller’s effort, scoped allow rules and deny rules survive together as distinct Claude CLI arguments, with no broadening of the write or shell grant. Cover omission of optional settings as well. No credentialed probe needed for this request.
+
+**Before claiming full parity:** compare `../commonplace/src/commonplace/headless/harness.py` (compact Claude result JSON, background wait ceiling, per-launch Codex final message, Pi model/effort), `../commonplace/src/commonplace/lib/agentic_analysis/workflow.py` (unattended settings) and `../commonplace/src/commonplace/lib/agentic_analysis/audit.py` (auditor-only tool/context restrictions). Flag differences and decide separately which warrant Workjig options. Do not import Commonplace’s YAML schema, retry policy, or audit roles, or introduce a general flag-override API on the strength of this request.
