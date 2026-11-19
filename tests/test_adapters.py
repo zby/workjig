@@ -59,6 +59,33 @@ def test_claude_command_requires_tool_choice_and_denies_unanswered_prompts():
     assert str(Path("launch-1") / "prompt.txt") in command[-1]
     assert "--dangerously-skip-permissions" not in command
     assert "--bare" not in command
+    assert "--effort" not in command
+    assert not any(arg.startswith("--disallowedTools") for arg in command)
+
+
+@pytest.mark.unit
+def test_claude_command_keeps_effort_scoped_allow_rules_and_deny_rules_distinct():
+    allowed = ("Read", "Grep", "Glob", "Edit(out/runs/**)", "Write(out/runs/**)")
+    command = _render(
+        claude_worker(
+            "opus",
+            allowed_tools=allowed,
+            disallowed_tools=("Bash", "NotebookEdit"),
+            effort="medium",
+        )
+    )
+    assert command[command.index("--effort") + 1] == "medium"
+    assert command[command.index("--permission-mode") + 1] == "dontAsk"
+    assert command[command.index("--permission-prompts") + 1] == "none"
+    # Exactly the caller's rules: no unscoped Edit/Write and no Bash grant.
+    assert [arg for arg in command if arg.startswith("--allowedTools")] == [
+        "--allowedTools=" + ",".join(allowed)
+    ]
+    assert [arg for arg in command if arg.startswith("--disallowedTools")] == [
+        "--disallowedTools=Bash,NotebookEdit"
+    ]
+    assert str(Path("launch-1") / "prompt.txt") in command[-1]
+    assert "--dangerously-skip-permissions" not in command
 
 
 @pytest.mark.unit
@@ -118,6 +145,9 @@ def test_agy_command_accepts_explicit_mode_effort_and_sandbox_toggle():
         lambda: codex_worker("{prompt}", sandbox="workspace-write"),
         lambda: claude_worker("m", allowed_tools=()),
         lambda: claude_worker("m", allowed_tools=("Read,Bash",)),
+        lambda: claude_worker("m", allowed_tools=("Read",), disallowed_tools=()),
+        lambda: claude_worker("m", allowed_tools=("Read",), disallowed_tools=("Bash,Edit",)),
+        lambda: claude_worker("m", allowed_tools=("Read",), effort="extreme"),
         lambda: pi_worker("m", provider="p", tools=("read",), project_trust="unknown"),
         lambda: agy_worker(""),
         lambda: agy_worker("{prompt}"),

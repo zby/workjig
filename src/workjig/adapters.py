@@ -75,34 +75,49 @@ def claude_worker(
     model: str,
     *,
     allowed_tools: tuple[str, ...],
+    disallowed_tools: tuple[str, ...] | None = None,
     permission_mode: Literal["dontAsk", "acceptEdits"] = "dontAsk",
+    effort: Literal["low", "medium", "high", "xhigh", "max"] | None = None,
     track_native_session: bool = False,
 ) -> CommandWorker:
     """Construct a Claude Code 2.1.303 one-shot worker.
 
-    The caller selects an explicit tool allowlist. Unanswered permission
-    requests are denied; normal settings and instruction loading remain active.
+    The caller selects an explicit tool allowlist and may add deny rules, which
+    Claude Code applies ahead of allow rules from any source, including project
+    settings. Unanswered permission requests are denied; normal settings and
+    instruction loading remain active.
     """
     _required_text(model, "model")
     if permission_mode not in {"dontAsk", "acceptEdits"}:
         raise ValueError("unsupported Claude permission mode")
-    tools = _tool_list(allowed_tools)
-    return CommandWorker(
-        argv=(
-            "claude",
-            "-p",
-            "--output-format",
-            "stream-json",
-            "--verbose",
-            "--model",
-            model,
+    if effort is not None and effort not in {"low", "medium", "high", "xhigh", "max"}:
+        raise ValueError("unsupported Claude effort")
+    argv = [
+        "claude",
+        "-p",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--model",
+        model,
+    ]
+    if effort is not None:
+        argv.extend(("--effort", effort))
+    argv.extend(
+        (
             "--permission-mode",
             permission_mode,
             "--permission-prompts",
             "none",
-            f"--allowedTools={tools}",
-            _PROMPT_POINTER,
-        ),
+            # The = form keeps these variadic options from consuming the prompt.
+            f"--allowedTools={_tool_list(allowed_tools)}",
+        )
+    )
+    if disallowed_tools is not None:
+        argv.append(f"--disallowedTools={_tool_list(disallowed_tools)}")
+    argv.append(_PROMPT_POINTER)
+    return CommandWorker(
+        argv=tuple(argv),
         name="claude",
         output_protocol="claude-stream-json",
         track_native_session=track_native_session,

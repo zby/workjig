@@ -124,7 +124,13 @@ directory the worker can write; the adapter does not widen the sandbox for
 record paths. Pi's project-trust option controls resource loading, not OS
 permissions. A `claude_worker` command factory is also available; Claude Code
 2.1.303 passed the bounded file-copy and reuse probe with requested model
-`haiku`, reporting `claude-haiku-5-5` (see the harness evidence). `agy_worker`
+`haiku`, reporting `claude-haiku-5-5` (see the harness evidence). It takes a
+required `allowed_tools` tuple plus optional `disallowed_tools` and `effort`,
+passed as `--allowedTools=`, `--disallowedTools=` and `--effort`; rules may be
+scoped, such as `Edit(reports/**)`. Leaving a tool out of the allowlist does not
+deny it when settings already allow it, so deny it explicitly. These two
+options are covered by deterministic command tests, not a model probe.
+`agy_worker`
 configures Antigravity CLI (`agy`) 1.5.12 with `--output-format stream-json`,
 `--disable-slash-commands`, optional `--mode` (`accept-edits`, `auto`, `plan`),
 optional `--effort`, and `--sandbox` enabled by default (`sandbox=True`),
