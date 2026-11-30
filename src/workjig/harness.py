@@ -28,9 +28,10 @@ def prepare(
     """Write fresh inputs and a human-readable task frame before reservation."""
     files = launch_files_under(launch_dir)
     input_dir = files.inputs
+    writable_dir = files.writable
     output_dir = files.outputs
     input_dir.mkdir()
-    files.problem.parent.mkdir(parents=True)
+    output_dir.mkdir(parents=True)
     for name, content in request.inputs.items():
         (input_dir / name).write_bytes(content.encode("utf-8"))
     prompt = files.prompt
@@ -53,9 +54,10 @@ def prepare(
     paths = {
         "prompt": prompt,
         "input_dir": input_dir,
+        "writable_dir": writable_dir,
         "output_dir": output_dir,
         "problem_file": files.problem,
-        "evidence_file": launch_dir / (request.worker.evidence_file or "evidence.json"),
+        "evidence_file": writable_dir / (request.worker.evidence_file or "evidence.json"),
         "launch_dir": launch_dir,
         "workdir": workdir,
     }
@@ -203,12 +205,13 @@ def launch(
         )
 
     status = LaunchStatus.DELIVERED
-    problem_path = paths["problem_file"]
-    if paths["output_dir"].is_symlink() or problem_path.parent.is_symlink():
+    writable_dir = paths["writable_dir"]
+    if writable_dir.is_symlink() or (writable_dir.exists() and not writable_dir.is_dir()):
         problem, invalid_problem = None, True
+        evidence = None
     else:
-        problem, invalid_problem = _read_problem(problem_path)
-    evidence = _read_evidence(paths["evidence_file"])
+        problem, invalid_problem = _read_problem(paths["problem_file"])
+        evidence = _read_evidence(paths["evidence_file"])
     outputs: dict[str, str] = {}
     missing: list[str] = []
     # LaunchRecord construction below enforces the lifecycle invariants.
@@ -227,6 +230,9 @@ def launch(
     elif process.returncode != 0 or harness_failure is not None:
         status = LaunchStatus.PROCESS_ERROR
     else:
+        output_dir = paths["output_dir"]
+        if output_dir.is_symlink() or (output_dir.exists() and not output_dir.is_dir()):
+            status = LaunchStatus.PROTOCOL_ERROR
         for name in request.required_outputs + request.optional_outputs:
             if status != LaunchStatus.DELIVERED:
                 break

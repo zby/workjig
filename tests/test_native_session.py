@@ -121,7 +121,7 @@ def test_codex_timeout_and_retry_resolve_distinct_native_ids(tmp_path, retain_lo
 import json, os, sys, time, uuid
 from pathlib import Path
 sid = str(uuid.uuid4())
-launch = Path(sys.argv[-1]).parent
+launch = Path(sys.argv[-2])
 for name in ('stdout.log', 'stderr.log'):
     assert (launch / name).is_file() == (os.environ['RETAIN_LOGS'] == 'True')
 (Path(os.environ['STORE']) / (sid + '.jsonl')).touch()
@@ -159,7 +159,7 @@ print(json.dumps({'id': req['id'], 'result': {'thread': thread}}), flush=True)
     monkeypatch.setenv("CODEX_HOME", str(tmp_path / "reader-home"))
     worker = replace(
         codex_worker("test", sandbox="read-only", track_native_session=True),
-        argv=(sys.executable, str(script), "{output_dir}"),
+        argv=(sys.executable, str(script), "{launch_dir}", "{output_dir}"),
         env={
             "STORE": str(external),
             "CODEX_HOME": str(external.parent),
@@ -308,14 +308,14 @@ def test_codex_literal_prompt_is_not_a_resume(tmp_path):
 
 @pytest.mark.unit
 @pytest.mark.parametrize("name", ["Native-Session.JSON", "native-session.json.."])
-def test_receipt_filename_reserved_case_insensitively(name):
-    with pytest.raises(ValueError, match="conflicts"):
-        CommandWorker(
-            argv=("pi",),
-            output_protocol="pi-json",
-            track_native_session=True,
-            evidence_file=name,
-        )
+def test_evidence_file_is_isolated_from_launch_root_receipt(name):
+    worker = CommandWorker(
+        argv=("pi",),
+        output_protocol="pi-json",
+        track_native_session=True,
+        evidence_file=name,
+    )
+    assert worker.evidence_file == name
 
 
 @pytest.mark.unit
@@ -338,7 +338,7 @@ from pathlib import Path
 sid = str(uuid.uuid4())
 home = Path(os.environ['USERPROFILE' if os.name == 'nt' else 'HOME'])
 for name in ('stdout.log', 'stderr.log'):
-    assert (Path(sys.argv[-1]).parent / name).exists() == (os.environ['RETAIN_LOGS'] == 'True')
+    assert (Path(sys.argv[-2]) / name).exists() == (os.environ['RETAIN_LOGS'] == 'True')
 logs = home / '.gemini' / 'antigravity-cli' / 'brain' / sid / '.system_generated' / 'logs'
 transcript = logs / 'transcript.jsonl'
 transcript.parent.mkdir(parents=True, exist_ok=True)
@@ -353,7 +353,7 @@ print(json.dumps({'event': 'result', 'result': {'conversation_id': sid, 'status'
     home_var = "USERPROFILE" if os.name == "nt" else "HOME"
     worker = replace(
         agy_worker("test", track_native_session=True),
-        argv=(sys.executable, str(script), "{output_dir}"),
+        argv=(sys.executable, str(script), "{launch_dir}", "{output_dir}"),
         env={home_var: str(home), "RETAIN_LOGS": str(retain_logs)},
     )
     req = Request(

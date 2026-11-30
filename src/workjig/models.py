@@ -55,8 +55,8 @@ _SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\Z")
 _PATH_TOKENS = {
     "prompt",
     "input_dir",
+    "writable_dir",
     "output_dir",
-    "output_dir_json",
     "problem_file",
     "evidence_file",
     "launch_dir",
@@ -68,11 +68,14 @@ _LAUNCH_FILE_NAMES = {
     "prompt": "prompt.txt",
     "stdout": "stdout.log",
     "stderr": "stderr.log",
-    # Keep captured logs outside the worker-writable outputs directory.
-    "problem": "outputs/.workjig/problem.json",
     "inputs": "inputs",
-    "outputs": "outputs",
+    # Group all worker-written files under one directory, separate from
+    # controller-owned inputs, prompt, logs and session receipts.
+    "writable": "writable",
+    "problem": "writable/problem.json",
+    "outputs": "writable/outputs",
 }
+_RESERVED_WRITABLE_NAMES = frozenset({"outputs", "problem.json"})
 
 
 @dataclass(frozen=True)
@@ -84,6 +87,7 @@ class LaunchFiles:
     stderr: Path
     problem: Path
     inputs: Path
+    writable: Path
     outputs: Path
 
 
@@ -161,11 +165,11 @@ _OUTPUT_PROTOCOLS = frozenset(get_args(OutputProtocol))
 class CommandWorker:
     """A command template with path placeholders substituted per launch.
 
-    Supported placeholders are prompt, input_dir, output_dir, problem_file,
-    evidence_file, launch_dir, and workdir. output_dir_json inserts output_dir
-    as a quoted JSON string for structured CLI configuration. The process runs in workdir.
-    output_protocol explicitly selects terminal-event classification of stdout;
-    None uses process exit and the file protocol only. name is descriptive.
+    Supported placeholders are prompt, input_dir, writable_dir, output_dir,
+    problem_file, evidence_file, launch_dir, and workdir. The process runs in
+    workdir. output_protocol explicitly selects terminal-event classification
+    of stdout; None uses process exit and the file protocol only. name is
+    descriptive.
     """
 
     argv: tuple[str, ...]
@@ -189,7 +193,7 @@ class CommandWorker:
             if (
                 not isinstance(self.evidence_file, str)
                 or not _SAFE_NAME.fullmatch(self.evidence_file)
-                or self.evidence_file in _LAUNCH_FILE_NAMES.values()
+                or self.evidence_file.rstrip(".").casefold() in _RESERVED_WRITABLE_NAMES
             ):
                 raise ValueError("unsafe evidence file name")
         if self.output_protocol is not None and (
@@ -201,11 +205,6 @@ class CommandWorker:
             self.track_native_session and self.output_protocol is None
         ):
             raise ValueError("native session tracking requires an explicit harness protocol")
-        if (
-            self.track_native_session
-            and (self.evidence_file or "").rstrip(".").casefold() == "native-session.json"
-        ):
-            raise ValueError("evidence file conflicts with native session receipt")
         object.__setattr__(self, "argv", argv)
         object.__setattr__(self, "env", MappingProxyType(env))
 
@@ -216,15 +215,7 @@ class CommandWorker:
 
 def _replace_tokens(arg: str, paths: Mapping[str, Path]) -> str:
     # Only these exact tokens are special. Literal JSON and shell/code braces survive.
-    def render(match: re.Match[str]) -> str:
-        token = match.group(1)
-        if token == "output_dir_json":
-            return json.dumps(str(paths["output_dir"]), ensure_ascii=False).replace(
-                "\x7f", "\\u007f"
-            )
-        return str(paths[token])
-
-    return _PATH_TOKEN_RE.sub(render, arg)
+    return _PATH_TOKEN_RE.sub(lambda match: str(paths[match.group(1)]), arg)
 
 
 # Field metadata marking a Request field as an execution control.

@@ -61,7 +61,7 @@ def test_readme_harness(harness, tmp_path, monkeypatch):
     assert len(result.launches) == 1
     assert not result.reused
     launch = result.launches[-1]
-    assert (Path(launch.launch_dir) / "outputs" / "summary.txt").read_text(
+    assert (Path(launch.launch_dir) / "writable" / "outputs" / "summary.txt").read_text(
         encoding="utf-8"
     ) == result.outputs["summary.txt"]
     assert (Path(launch.launch_dir) / "stdout.log").is_file()

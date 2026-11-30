@@ -70,8 +70,8 @@ def test_metadata_settles_and_reopens(
         """\
 import os, sys, time
 from pathlib import Path
-problem, evidence, outputs = map(Path, sys.argv[1:4])
-for path, content in zip((problem, evidence), sys.argv[4:6]):
+problem, evidence, outputs, launch_dir = map(Path, sys.argv[1:5])
+for path, content in zip((problem, evidence), sys.argv[5:7]):
     if content == 'fifo':
         os.mkfifo(path)
     elif content == 'deep':
@@ -79,13 +79,13 @@ for path, content in zip((problem, evidence), sys.argv[4:6]):
     elif content != 'absent':
         path.write_text(content)
 (outputs / 'answer.txt').write_text('done')
-if sys.argv[6] == 'timeout':
+if sys.argv[7] == 'timeout':
     time.sleep(30)
-if sys.argv[6] == 'log_limit':
+if sys.argv[7] == 'log_limit':
     print('USAGE LIMIT', flush=True)
     sys.exit(7)
-if sys.argv[6] == 'log_fifo':
-    log = outputs.parent / 'stdout.log'
+if sys.argv[7] == 'log_fifo':
+    log = launch_dir / 'stdout.log'
     log.unlink()
     os.mkfifo(log)
 """
@@ -101,7 +101,7 @@ root = Path(root)
 max_launches = int(max_launches)
 request = Request('metadata', 'Write answer.', {}, ('answer.txt',), CommandWorker(
     (sys.executable, worker, '{problem_file}', '{evidence_file}', '{output_dir}',
-     problem, evidence, outcome),
+     '{launch_dir}', problem, evidence, outcome),
     output_protocol='pi-json' if outcome == 'log_fifo' else None),
     timeout_seconds=1 if outcome == 'timeout' else 5, max_launches=max_launches)
 with Run(root / 'records', root) as run:
@@ -111,7 +111,8 @@ assert len(result.launches) == 1
 if outcome == 'timeout':
     # This file is written after both metadata files, before sleeping. A timeout
     # during Python startup would not actually exercise metadata precedence.
-    assert (Path(result.launches[0].launch_dir) / 'outputs/answer.txt').read_text() == 'done'
+    answer = Path(result.launches[0].launch_dir) / 'writable/outputs/answer.txt'
+    assert answer.read_text() == 'done'
 assert result.launches[0].finished_at is not None
 assert result.launches[0].evidence in (None, {}), result
 assert result.failed_at_launch_limit == (expected != 'delivered' and max_launches == 1)

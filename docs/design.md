@@ -70,10 +70,14 @@ are committed. An unreferenced payload cannot establish delivery or authorize
 work; missing or damaged referenced bytes are record errors. Worker-facing files
 are independent materializations, not links to the payloads. See [ADR 007](../adr/007-normalize-call-payloads.md).
 
-Workers report problems at `outputs/.workjig/problem.json`. A caller can grant
-write access to `outputs/` for both answers and problems. Declared outputs
-use plain filenames, so a task can still deliver its own `outputs/problem.json`.
-Workjig captures stdout and stderr at the launch root, outside that write grant.
+All worker-written launch files live under `writable/`: declared outputs in
+`writable/outputs/`, problem reports at `writable/problem.json`, and optional
+worker evidence at `writable/<evidence_file>` (default `writable/evidence.json`).
+A caller can grant write access to `writable/` alone while keeping `prompt.txt`,
+`inputs/`, captured `stdout.log`/`stderr.log`, and `native-session.json` at
+the launch root outside that grant. `writable/outputs/` starts empty and holds
+only declared outputs, so a task can still deliver its own `problem.json` or
+`evidence.json`. See [ADR 009](../adr/009-group-worker-written-results.md).
 
 Raw launch stdout and stderr are retained by default. Disabling their retention
 applies only to new launches; it does not disable live protocol evidence,

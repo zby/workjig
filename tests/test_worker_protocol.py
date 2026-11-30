@@ -15,6 +15,7 @@ from workjig import (
     RetryPolicy,
     Run,
 )
+from workjig.harness import prepare
 
 posix_only = pytest.mark.skipif(os.name == "nt", reason="POSIX executable script")
 
@@ -28,16 +29,20 @@ def test_protocol_names_are_safe_inside_input_and_output_directories(tmp_path: P
         "stdout.log",
         "stderr.log",
         "inputs",
+        "writable",
         "outputs",
     )
     worker = CommandWorker(
         (
             sys.executable,
             "-c",
-            "import pathlib, shutil, sys; "
-            "shutil.copytree(sys.argv[1], sys.argv[2], dirs_exist_ok=True)",
+            "import json, pathlib, shutil, sys; "
+            "assert list(pathlib.Path(sys.argv[2]).iterdir()) == []; "
+            "shutil.copytree(sys.argv[1], sys.argv[2], dirs_exist_ok=True); "
+            "pathlib.Path(sys.argv[3]).write_text(json.dumps({'ok': True}))",
             "{input_dir}",
             "{output_dir}",
+            "{evidence_file}",
         )
     )
     request = Request("names", "Copy inputs.", dict.fromkeys(names, "payload"), names, worker)
@@ -45,16 +50,67 @@ def test_protocol_names_are_safe_inside_input_and_output_directories(tmp_path: P
         result = run.call(request)
     assert result.status == "delivered"
     assert result.outputs == dict(request.inputs)
+    assert result.launches[0].evidence == {"ok": True}
     with Run(tmp_path / "records", tmp_path) as run:
         assert run.call(request).reused
 
 
 @pytest.mark.unit
 def test_worker_argv_preserves_literal_braces(tmp_path: Path) -> None:
-    worker = CommandWorker((sys.executable, "-c", 'print({"x": 1})', "{prompt}"))
+    worker = CommandWorker(
+        (sys.executable, "-c", 'print({"x": 1})', "{output_dir_json}", "{prompt}")
+    )
     prompt = tmp_path / "{input_dir}" / "prompt.txt"
     command = worker.command({"prompt": prompt, "input_dir": tmp_path / "other"})
-    assert command == (sys.executable, "-c", 'print({"x": 1})', str(prompt))
+    assert command == (sys.executable, "-c", 'print({"x": 1})', "{output_dir_json}", str(prompt))
+
+
+@pytest.mark.unit
+def test_prepare_groups_worker_written_paths_under_writable(tmp_path: Path) -> None:
+    launch_dir = tmp_path / "launch-1"
+    launch_dir.mkdir()
+    worker = CommandWorker(
+        (
+            "tool",
+            "{writable_dir}",
+            "{output_dir}",
+            "{problem_file}",
+            "{evidence_file}",
+            "{launch_dir}",
+        ),
+        evidence_file="custom-evidence.json",
+    )
+    request = Request("layout", "Do work.", {"in.txt": "hello"}, ("out.txt",), worker)
+    paths, argv = prepare(request, launch_dir, tmp_path)
+    writable = launch_dir / "writable"
+    assert paths["writable_dir"] == writable
+    assert paths["output_dir"] == writable / "outputs"
+    assert paths["problem_file"] == writable / "problem.json"
+    assert paths["evidence_file"] == writable / "custom-evidence.json"
+    assert argv == (
+        "tool",
+        str(writable),
+        str(writable / "outputs"),
+        str(writable / "problem.json"),
+        str(writable / "custom-evidence.json"),
+        str(launch_dir),
+    )
+    assert writable.is_dir()
+    assert (writable / "outputs").is_dir()
+    assert list((writable / "outputs").iterdir()) == []
+    assert list(writable.iterdir()) == [writable / "outputs"]
+    assert (launch_dir / "prompt.txt").is_file()
+    assert (launch_dir / "inputs" / "in.txt").read_text(encoding="utf-8") == "hello"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "name",
+    ["outputs", "Outputs", "outputs.", "problem.json", "Problem.JSON", "problem.json.."],
+)
+def test_evidence_file_rejects_writable_sibling_collisions(name: str) -> None:
+    with pytest.raises(ValueError, match="unsafe evidence file name"):
+        CommandWorker(("echo",), evidence_file=name)
 
 
 @pytest.mark.parametrize("exit_code, expected", [(0, "delivered"), (7, "process_error")])
@@ -147,3 +203,49 @@ def test_worker_path_selects_the_executable(
 
     assert result.status == "delivered"
     assert dict(result.outputs) == {"answer.txt": "worker"}
+
+
+@pytest.mark.subprocess
+@pytest.mark.parametrize(
+    ("target", "replacement"),
+    [
+        ("writable", "file"),
+        ("outputs", "file"),
+        pytest.param("writable", "symlink", marks=posix_only),
+        pytest.param("outputs", "symlink", marks=posix_only),
+    ],
+)
+def test_replaced_writable_or_outputs_dir_is_protocol_error(
+    tmp_path: Path, target: str, replacement: str
+) -> None:
+    decoy = tmp_path / "decoy"
+    (decoy / "outputs").mkdir(parents=True)
+    (decoy / "outputs" / "answer.txt").write_text("forged", encoding="utf-8")
+    (decoy / "answer.txt").write_text("forged", encoding="utf-8")
+    (decoy / "problem.json").write_text(
+        '{"kind":"usage_limit","message":"forged"}', encoding="utf-8"
+    )
+    (decoy / "evidence.json").write_text('{"forged":true}', encoding="utf-8")
+
+    script = tmp_path / "tamper.py"
+    script.write_text(
+        "import shutil, sys\n"
+        "from pathlib import Path\n"
+        "path, decoy, kind = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]\n"
+        "shutil.rmtree(path)\n"
+        "if kind == 'symlink':\n"
+        "    path.symlink_to(decoy, target_is_directory=True)\n"
+        "else:\n"
+        "    path.write_text('not a directory', encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+    token = "{writable_dir}" if target == "writable" else "{output_dir}"
+    worker = CommandWorker((sys.executable, str(script), token, str(decoy), replacement))
+    request = Request("tamper", "Write answer", {}, ("answer.txt",), worker)
+    with Run(tmp_path / "records", tmp_path) as run:
+        result = run.call(request)
+    assert result.status == "protocol_error"
+    assert result.outputs == {}
+    assert result.launches[0].problem is None
+    if target == "writable":
+        assert result.launches[0].evidence is None

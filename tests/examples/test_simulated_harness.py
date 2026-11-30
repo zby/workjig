@@ -33,7 +33,9 @@ def test_simulator_outputs_effects_logs_and_replay(tmp_path):
     assert report["accepted"] is True
     assert report["reused"] is False
     launch = Path(report["launch_dir"])
-    assert (launch / "outputs" / "result.txt").read_bytes() == b"example source\r\nsecond line\n"
+    assert (launch / "writable" / "outputs" / "result.txt").read_bytes() == (
+        b"example source\r\nsecond line\n"
+    )
     assert (workdir / "edited.txt").read_bytes() == b"EXAMPLE SOURCE\r\nSECOND LINE\n"
     prompt = (launch / "prompt.txt").read_text()
     assert str(launch / "inputs" / "source.txt") in prompt
@@ -46,7 +48,7 @@ def test_simulator_outputs_effects_logs_and_replay(tmp_path):
     assert (launch / "stderr.log").read_text() == "simulated diagnostic\n"
     session = launch / "synthetic-session.jsonl"
     assert json.loads(session.read_text()) == event
-    assert json.loads((launch / "evidence.json").read_text()) == {
+    assert json.loads((launch / "writable" / "evidence.json").read_text()) == {
         "simulated": True,
         "session_file": str(session),
     }
@@ -69,9 +71,9 @@ def test_simulator_problem_uses_normal_classification(tmp_path):
     assert report["status"] == "worker_problem"
     assert report["accepted"] is False
     launch = Path(report["launch_dir"])
-    assert json.loads((launch / "outputs" / ".workjig" / "problem.json").read_text()) == {
+    assert json.loads((launch / "writable" / "problem.json").read_text()) == {
         "kind": "unable",
         "message": "Simulated inability to complete",
     }
-    assert not (launch / "outputs" / "result.txt").exists()
+    assert not (launch / "writable" / "outputs" / "result.txt").exists()
     assert not (workdir / "edited.txt").exists()

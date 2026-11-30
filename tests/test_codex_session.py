@@ -261,13 +261,13 @@ import json, sys, time
 from pathlib import Path
 (Path({str(store)!r}) / {SID + ".jsonl"!r}).touch()
 print({EVENT.decode()!r}, flush=True)
-while not (Path(sys.argv[1]).parent / 'native-session.json').exists():
+while not (Path(sys.argv[2]) / 'native-session.json').exists():
     time.sleep(.01)
 (Path(sys.argv[1]) / 'done').write_text('ok')
 print(json.dumps({{'type': 'turn.completed'}}), flush=True)
 """)
     worker = CommandWorker(
-        argv=(sys.executable, str(script), "{output_dir}"),
+        argv=(sys.executable, str(script), "{output_dir}", "{launch_dir}"),
         track_native_session=True,
         output_protocol="codex-json",
         env={"CODEX_HOME": str(store.parent), "RECORD_ONLY": "from-record"},

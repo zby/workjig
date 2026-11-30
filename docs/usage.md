@@ -42,10 +42,14 @@ the requested file result. Command arguments are passed without a shell. A
 bare command name is looked up on the worker's `PATH`: the controller's,
 unless the worker's `env` sets its own.
 
-The generic command adapter also accepts `{input_dir}`, `{output_dir}`,
-`{problem_file}`, `{launch_dir}` and `{workdir}` path tokens. Named inputs and
+The generic command adapter also accepts `{input_dir}`, `{writable_dir}`,
+`{output_dir}`, `{problem_file}`, `{evidence_file}`, `{launch_dir}` and
+`{workdir}` path tokens. Named inputs and
 outputs are single filenames. Each physical launch has fresh paths, including
-when a call retries.
+when a call retries. All worker-written files (`outputs/`, `problem.json`, and
+the optional `evidence_file`) live under `{writable_dir}`, so a sandboxed
+caller can grant write access to that single directory without exposing
+`prompt.txt`, `inputs/`, logs, or session receipts at the launch root.
 
 ## Testing workflows without a model
 
@@ -288,8 +292,8 @@ recorded work material (`task`, `inputs`, `required_outputs`,
 `launches`. Execution controls are on each `LaunchRecord`, not the call.
 
 `view.launch_files(launch)` gives the `prompt`, `stdout`, `stderr`, `problem`,
-`inputs` and `outputs` locations under the directory passed to `read_run`, so
-they follow a copied or moved run. A location may not exist.
+`inputs`, `writable` and `outputs` locations under the directory passed to
+`read_run`, so they follow a copied or moved run. A location may not exist.
 
 The view is one committed state and may be stale when used; files of a
 `reserved` or `running` launch may still be changing.
