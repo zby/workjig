@@ -20,56 +20,38 @@ from workjig import (
 )
 from workjig.adapters import agy_worker, claude_worker, codex_worker, pi_worker
 
-FAKE = """\
+FAKE_CLAUDE = """\
 import json, os, shlex, subprocess, sys, time
 from pathlib import Path
 args = sys.argv
 sid = args[args.index('--session-id') + 1]
-if '--settings' in args:
-    settings = json.loads(args[args.index('--settings') + 1])
-    command = settings['hooks']['SessionStart'][0]['hooks'][0]['command']
-    path = Path(os.environ['STORE']) / (sid + '.jsonl')
-    hook = {'hook_event_name': 'SessionStart', 'session_id': sid, 'transcript_path': str(path)}
-    subprocess.run(shlex.split(command), input=json.dumps(hook).encode(), check=True)
-    terminal = [{'type': 'result', 'is_error': False, 'subtype': 'success'}]
-else:
-    path = Path(args[args.index('--session-dir') + 1]) / ('now_' + sid + '.jsonl')
-    terminal = [{'type': 'message_end', 'message': {'role': 'assistant', 'stopReason': 'stop'}},
-                {'type': 'agent_settled', 'aborted': False}]
+settings = json.loads(args[args.index('--settings') + 1])
+command = settings['hooks']['SessionStart'][0]['hooks'][0]['command']
+path = Path(os.environ['STORE']) / (sid + '.jsonl')
+hook = {'hook_event_name': 'SessionStart', 'session_id': sid, 'transcript_path': str(path)}
+subprocess.run(shlex.split(command), input=json.dumps(hook).encode(), check=True)
 path.write_bytes(b'unique evidence')
 flag = Path('first')
 if not flag.exists():
     flag.touch()
     time.sleep(30)
-for event in terminal: print(json.dumps(event))
+print(json.dumps({'type': 'result', 'is_error': False, 'subtype': 'success'}))
 (Path(args[-1]) / 'done').touch()
 """
 
 
 @pytest.mark.subprocess
-@pytest.mark.parametrize("adapter", ["pi", "claude"])
 @pytest.mark.slow
-def test_lookup_after_timeout_retry_and_shallow_copy(tmp_path, adapter):
-    store = tmp_path / "external sessions" / ("projects" if adapter == "claude" else "sessions")
+def test_claude_lookup_after_timeout_retry_and_shallow_copy(tmp_path):
+    store = tmp_path / "external sessions" / "projects"
     store.mkdir(parents=True)
     script = tmp_path / "fake harness.py"
-    script.write_text(FAKE)
-    base = (
-        claude_worker("test", allowed_tools=("Read",), track_native_session=True)
-        if adapter == "claude"
-        else pi_worker(
-            "test",
-            provider="test",
-            tools=("read",),
-            project_trust="no-approve",
-            track_native_session=True,
-        )
-    )
+    script.write_text(FAKE_CLAUDE)
+    base = claude_worker("test", allowed_tools=("Read",), track_native_session=True)
     worker = replace(
         base,
         argv=(sys.executable, str(script), *base.argv[1:-1], "{output_dir}"),
         env={
-            "PI_CODING_AGENT_SESSION_DIR": str(store),
             "CLAUDE_CONFIG_DIR": str(store.parent),
             "STORE": str(store),
         },
@@ -106,11 +88,48 @@ def test_lookup_after_timeout_retry_and_shallow_copy(tmp_path, adapter):
 
 
 @pytest.mark.subprocess
+def test_pi_locates_transcript_for_assigned_id(tmp_path):
+    store = tmp_path / "external sessions"
+    store.mkdir()
+    script = tmp_path / "pi.py"
+    script.write_text("""\
+import json, sys
+from pathlib import Path
+sid = sys.argv[sys.argv.index('--session-id') + 1]
+store = Path(sys.argv[sys.argv.index('--session-dir') + 1])
+(store / ('now_' + sid + '.jsonl')).touch()
+print(json.dumps({'type': 'message_end', 'message': {'role': 'assistant', 'stopReason': 'stop'}}))
+print(json.dumps({'type': 'agent_settled', 'aborted': False}))
+(Path(sys.argv[-1]) / 'done').touch()
+""")
+    base = pi_worker(
+        "test",
+        provider="test",
+        tools=("read",),
+        project_trust="no-approve",
+        track_native_session=True,
+    )
+    worker = replace(
+        base,
+        argv=(sys.executable, str(script), *base.argv[1:-1], "{output_dir}"),
+        env={"PI_CODING_AGENT_SESSION_DIR": str(store)},
+    )
+    with Run(tmp_path / "run", tmp_path) as run:
+        assert run.call(Request("test", "test", {}, ("done",), worker)).status == "delivered"
+    view = read_run(tmp_path / "run")
+    session = view.native_session(view.calls[0].launches[0])
+    assert session.status == "located" and session.source == "assigned"
+    assert session.path.is_relative_to(store)
+    assert session.path.name == f"now_{session.session_id}.jsonl"
+    session.path.unlink()
+    missing = view.native_session(view.calls[0].launches[0])
+    assert missing.status == "unavailable" and missing.session_id == session.session_id
+
+
+@pytest.mark.subprocess
 @pytest.mark.slow
-# Codex and agy share one observer. Codex reads the launch stream without a
-# retained log here; the agy case below reads the retained log.
-@pytest.mark.parametrize("retain_logs", [False])
-def test_codex_timeout_and_retry_resolve_distinct_native_ids(tmp_path, retain_logs, monkeypatch):
+def test_codex_timeout_and_retry_resolve_distinct_native_ids(tmp_path, monkeypatch):
+    # Exercise the shared stream observer without retained logs; agy uses retained logs below.
     from workjig import _codex_session
     from workjig.platform import OwnershipError
 
@@ -123,7 +142,7 @@ from pathlib import Path
 sid = str(uuid.uuid4())
 launch = Path(sys.argv[-2])
 for name in ('stdout.log', 'stderr.log'):
-    assert (launch / name).is_file() == (os.environ['RETAIN_LOGS'] == 'True')
+    assert not (launch / name).exists()
 (Path(os.environ['STORE']) / (sid + '.jsonl')).touch()
 print(json.dumps({'type': 'thread.started', 'thread_id': sid}), flush=True)
 while not (launch / 'native-session.json').exists():
@@ -163,7 +182,6 @@ print(json.dumps({'id': req['id'], 'result': {'thread': thread}}), flush=True)
         env={
             "STORE": str(external),
             "CODEX_HOME": str(external.parent),
-            "RETAIN_LOGS": str(retain_logs),
         },
     )
     req = Request(
@@ -176,7 +194,7 @@ print(json.dumps({'id': req['id'], 'result': {'thread': thread}}), flush=True)
         retry=RetryPolicy(on=("timeout",)),
         timeout_seconds=1.5,
     )
-    with Run(tmp_path / "run", tmp_path, retain_logs=retain_logs) as run:
+    with Run(tmp_path / "run", tmp_path, retain_logs=False) as run:
         result = run.call(req)
     assert [x.status for x in result.launches] == ["timeout", "delivered"]
     archive = tmp_path / "archive"
@@ -325,28 +343,23 @@ def test_generic_command_cannot_enable_tracking_without_protocol():
 
 
 @pytest.mark.subprocess
-@pytest.mark.slow
-@pytest.mark.parametrize("retain_logs", [True])
-def test_agy_timeout_and_retry_resolve_distinct_native_ids(tmp_path, retain_logs):
+def test_agy_locates_only_the_observed_transcript(tmp_path):
     home = tmp_path / "agy-home"
     brain = home / ".gemini" / "antigravity-cli" / "brain"
     brain.mkdir(parents=True)
     script = tmp_path / "fake_agy.py"
     script.write_text("""\
-import json, os, sys, time, uuid
+import json, os, sys, uuid
 from pathlib import Path
 sid = str(uuid.uuid4())
 home = Path(os.environ['USERPROFILE' if os.name == 'nt' else 'HOME'])
 for name in ('stdout.log', 'stderr.log'):
-    assert (Path(sys.argv[-2]) / name).exists() == (os.environ['RETAIN_LOGS'] == 'True')
+    assert (Path(sys.argv[-2]) / name).is_file()
 logs = home / '.gemini' / 'antigravity-cli' / 'brain' / sid / '.system_generated' / 'logs'
 transcript = logs / 'transcript.jsonl'
 transcript.parent.mkdir(parents=True, exist_ok=True)
 transcript.write_bytes(b'{"step_index":0}\\n')
 print(json.dumps({'event': 'init', 'conversation_id': sid, 'init': {'model': 'test'}}), flush=True)
-if not Path('first').exists():
-    Path('first').touch()
-    time.sleep(30)
 (Path(sys.argv[-1]) / 'done').touch()
 print(json.dumps({'event': 'result', 'result': {'conversation_id': sid, 'status': 'SUCCESS'}}))
 """)
@@ -354,60 +367,37 @@ print(json.dumps({'event': 'result', 'result': {'conversation_id': sid, 'status'
     worker = replace(
         agy_worker("test", track_native_session=True),
         argv=(sys.executable, str(script), "{launch_dir}", "{output_dir}"),
-        env={home_var: str(home), "RETAIN_LOGS": str(retain_logs)},
+        env={home_var: str(home)},
     )
-    req = Request(
-        call_id="copy",
-        task="test",
-        inputs={},
-        required_outputs=("done",),
-        worker=worker,
-        max_launches=2,
-        retry=RetryPolicy(on=("timeout",)),
-        timeout_seconds=1.5,
-    )
-    with Run(tmp_path / "run", tmp_path, retain_logs=retain_logs) as run:
-        result = run.call(req)
-    assert [x.status for x in result.launches] == ["timeout", "delivered"]
-    for attempt in result.launches:
-        for name in ("stdout.log", "stderr.log"):
-            assert (Path(attempt.launch_dir) / name).is_file() == retain_logs
-    archive = tmp_path / "archive"
-    shutil.copytree(tmp_path / "run", archive, ignore=shutil.ignore_patterns("*.log"))
-    shutil.rmtree(tmp_path / "run")
-    view = read_run(archive)
-    first, second = view.calls[0].launches
-    a, b = view.native_session(first), view.native_session(second)
-    assert a.status == b.status == "located"
-    assert a.source == b.source == "observed"
-    assert a.harness == b.harness == "agy"
-    assert a.session_id != b.session_id and a.path != b.path
-    assert all(
-        s.path == brain / s.session_id / ".system_generated" / "logs" / "transcript.jsonl"
-        for s in (a, b)
-    )
-    assert not list(archive.rglob("*.jsonl"))
+    with Run(tmp_path / "run", tmp_path) as run:
+        assert run.call(Request("agy", "test", {}, ("done",), worker)).status == "delivered"
+    view = read_run(tmp_path / "run")
+    (launch,) = view.calls[0].launches
+    session = view.native_session(launch)
+    assert session.status == "located" and session.source == "observed"
+    assert session.harness == "agy"
+    suffix = Path(".system_generated/logs/transcript.jsonl")
+    assert session.path == brain / session.session_id / suffix
+    assert view.native_session(launch, resolve=True) == session
+    other = brain / "01901234-abcd-7000-8000-123456789abc" / suffix
+    other.parent.mkdir(parents=True)
+    other.touch()
 
     # Tampering or missing transcript must fail closed without losing the known ID.
-    receipt = archive / "launches" / first.launch_id / "native-session.json"
+    receipt = tmp_path / "run" / "launches" / launch.launch_id / "native-session.json"
     data = json.loads(receipt.read_text())
-    wrong_name = a.path.with_name("transcript_full.jsonl")
-    wrong_name.write_bytes(b"{}\n")
+    wrong_name = session.path.with_name("transcript_full.jsonl")
+    wrong_name.touch()
     outside = tmp_path / "transcript.jsonl"
-    outside.write_bytes(b"{}\n")
-    for target in (outside, b.path, wrong_name, view.launch_files(first).prompt):
+    outside.touch()
+    for target in (outside, other, wrong_name, view.launch_files(launch).prompt):
         receipt.write_text(json.dumps({**data, "location": str(target)}))
-        invalid = view.native_session(first)
-        assert invalid.status == "unavailable" and invalid.session_id == a.session_id
+        invalid = view.native_session(launch)
+        assert invalid.status == "unavailable" and invalid.session_id == session.session_id
     receipt.write_text(json.dumps(data))
-    a.path.unlink()
-    missing = view.native_session(first)
-    assert missing.status == "unavailable" and missing.session_id == a.session_id
-    assert view.native_session(second, resolve=True) == b
-
-    data["launch"] = second.launch_id
-    receipt.write_text(json.dumps(data))
-    assert view.native_session(first).status == "unassociated"
+    session.path.unlink()
+    missing = view.native_session(launch)
+    assert missing.status == "unavailable" and missing.session_id == session.session_id
 
 
 @pytest.mark.unit

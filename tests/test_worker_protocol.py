@@ -155,19 +155,6 @@ def test_generic_log_text_does_not_classify_usage_limits(
     assert (tmp_path / "launches").read_text().splitlines() == ["launch"] * count
 
 
-@pytest.mark.subprocess
-def test_timeout_is_not_classified_as_usage_limit(tmp_path: Path) -> None:
-    message = "Usage limit reached"
-    script = tmp_path / "worker.py"
-    script.write_text(f"import time\nprint({message!r}, flush=True)\ntime.sleep(30)\n")
-    with Run(tmp_path / "records", tmp_path) as run:
-        result = run.call(_request(_worker(script), timeout=0.5))
-    assert result.status == "timeout"
-    assert len(result.launches) == 1
-    assert result.launches[0].returncode != 0
-    assert (Path(result.launches[0].launch_dir) / "stdout.log").read_text() == message + "\n"
-
-
 @pytest.mark.parametrize("value", [0, -1, True, float("nan"), float("inf")])
 @pytest.mark.unit
 def test_invalid_timeout_rejected(value: object) -> None:

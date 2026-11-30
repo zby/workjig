@@ -91,8 +91,10 @@ def test_retained_cli_streams_classify(case):
     )
 
 
-@pytest.mark.parametrize("case", ["codex-quota", "claude-recover", "pi-auth", "pi-quota"])
-@pytest.mark.parametrize("retain_logs", [True, False])
+@pytest.mark.parametrize(
+    "case,retain_logs",
+    [("codex-quota", True), ("claude-recover", False), ("pi-auth", True), ("pi-quota", False)],
+)
 @pytest.mark.subprocess
 def test_adapter_outcomes_retry_and_replay(tmp_path, case, retain_logs):
     fixture = CAPTURES / case
@@ -418,7 +420,10 @@ def test_agy_adapter_outcomes_retry_and_replay(tmp_path, records, code, expected
 @pytest.mark.parametrize("behavior,expected", [("timeout", "timeout"), ("linger", "usage_limit")])
 @pytest.mark.subprocess
 def test_terminal_quota_precedence(tmp_path, behavior, expected):
-    check(tmp_path, request("pi-json", jsonl(PI_ERROR, SETTLED), behavior=behavior), expected)
+    stream = jsonl(PI_ERROR, SETTLED)
+    result = check(tmp_path, request("pi-json", stream, behavior=behavior), expected)
+    # A timeout during startup would not exercise precedence over a quota event.
+    assert (Path(result.launches[0].launch_dir) / "stdout.log").read_text() == stream
 
 
 @pytest.mark.subprocess

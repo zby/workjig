@@ -153,13 +153,14 @@ def test_process_group_children_are_stopped(
     script = tmp_path / "worker.py"
     script.write_text(
         """\
+import json
 import os
 import subprocess
 import sys
 import time
 from pathlib import Path
 
-_, inputs, outputs, problem, marker, mode, depth = sys.argv[1:8]
+_, inputs, outputs, problem, marker, evidence, mode, depth = sys.argv[1:9]
 sleeper = ('import os,signal,sys,time; from pathlib import Path; '
     'signal.signal(signal.SIGTERM, signal.SIG_IGN); '
     'Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(30)')
@@ -176,6 +177,7 @@ while not Path(marker).exists():
     time.sleep(0.01)
 (Path(outputs) / 'result.txt').write_text('premature')
 if mode == 'wait':
+    Path(evidence).write_text(json.dumps({'model': 'synthetic'}))
     time.sleep(10)
 """,
         encoding="utf-8",
@@ -184,11 +186,14 @@ if mode == 'wait':
     worker = _worker(
         script,
         str(marker),
+        "{evidence_file}",
         "exit" if leader_exits else "wait",
         "grandchild" if grandchild else "child",
     )
-    with Run(tmp_path / "records", tmp_path, retain_logs=retain_logs) as run:
-        result = run.call(_request(worker, timeout=2))
+    request = _request(worker, timeout=2)
+    records = tmp_path / "records"
+    with Run(records, tmp_path, retain_logs=retain_logs) as run:
+        result = run.call(request)
     assert result.status == ("process_error" if leader_exits else "timeout")
     assert result.outputs == {}
     child_pid = int(marker.read_text())
@@ -200,3 +205,10 @@ if mode == 'wait':
             time.sleep(0.01)
     finally:
         _kill(child_pid)
+    if not leader_exits:
+        with Run(records, tmp_path) as run:
+            replay = run.call(request)
+        assert replay.reused and replay.status == "timeout"
+        assert replay.launches == result.launches
+        assert replay.launches[0].returncode != 0
+        assert replay.launches[0].evidence == {"model": "synthetic"}

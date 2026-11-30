@@ -190,7 +190,6 @@ def test_launch_cannot_name_undeclared_missing_output(completed_record):
         ("usage_limit", "problem.write_text(json.dumps({'kind': 'usage_limit', 'message': 'no'}))"),
         ("process_error", "sys.exit(3)"),
         ("protocol_error", "problem.write_text('broken JSON')"),
-        ("timeout", "time.sleep(30)"),
         ("launch_error", "pass"),
     ],
 )
@@ -199,7 +198,7 @@ def test_emitted_terminal_records_reopen_without_another_launch(tmp_path: Path, 
     script = tmp_path / "worker.py"
     evidence = {"model": "synthetic", "details": [None, True, 3, 0.5, {"items": []}]}
     script.write_text(
-        "import json, sys, time\nfrom pathlib import Path\n"
+        "import json, sys\nfrom pathlib import Path\n"
         "output, problem, evidence = map(Path, sys.argv[1:])\n"
         "with Path('starts').open('a') as log: log.write('start\\n')\n"
         f"evidence.write_text({json.dumps(evidence)!r})\n"
@@ -229,5 +228,3 @@ def test_emitted_terminal_records_reopen_without_another_launch(tmp_path: Path, 
     if status != "launch_error":
         assert (tmp_path / "starts").read_text() == "start\n"
         assert replayed.launches[0].evidence["model"] == "synthetic"
-    if status == "timeout":
-        assert replayed.launches[0].returncode != 0

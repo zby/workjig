@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import select
 import signal
 import subprocess
 import sys
@@ -141,37 +142,61 @@ def test_partial_start_event_is_not_an_association(tmp_path):
 @pytest.mark.skipif(os.name == "nt", reason="POSIX supervisor; Windows uses a kill-on-close job")
 @pytest.mark.slow
 def test_controller_death_does_not_orphan_metadata_helper(tmp_path):
-    # Both leader and child ignore a closed stdin; the child even ignores SIGTERM.
+    # Both processes hold a FIFO writer and ignore stdin. EOF confirms that
+    # neither is still running, without depending on init to reap orphans.
+    lifetime = tmp_path / "lifetime"
+    os.mkfifo(lifetime)
     (tmp_path / "app-server").write_text("""\
-import os, signal, subprocess, sys, time
+import os, subprocess, sys, time
 from pathlib import Path
 code = ("import signal,time; from pathlib import Path;"
         "signal.signal(signal.SIGTERM,signal.SIG_IGN);"
-        "Path('ready').touch(); time.sleep(2.5); Path('escaped').touch()")
-subprocess.Popen([sys.executable, '-c', code]); time.sleep(4)
+        "Path('ready').touch(); time.sleep(30)")
+Path('group').write_text(str(os.getpgrp()))
+fd = os.open('lifetime', os.O_WRONLY)
+subprocess.Popen([sys.executable, '-c', code], pass_fds=(fd,))
+time.sleep(30)
 """)
     probe = f"""from pathlib import Path
-import os, sys
+import os, sys, threading
 from workjig import _codex_session as b
 b._LOOKUP_SECONDS = .75
+# Only the guard's deadline can stop the helper; don't let normal lookup cleanup run.
+b._exchange = lambda *args: threading.Event().wait()
 b.lookup_codex_path({SID!r}, (sys.executable,), Path.cwd(), os.environ)
 """
     source = Path(__file__).resolve().parents[1] / "src"
-    proc = subprocess.Popen(
-        [sys.executable, "-c", probe], cwd=tmp_path, env=os.environ | {"PYTHONPATH": str(source)}
-    )
+    fd = os.open(lifetime, os.O_RDONLY | os.O_NONBLOCK)
     try:
-        end = time.monotonic() + 5
-        while not (tmp_path / "ready").exists() and time.monotonic() < end:
-            time.sleep(0.02)
-        assert (tmp_path / "ready").exists() and proc.poll() is None
-        proc.kill()
-        proc.wait(timeout=2)
-        time.sleep(2.7)
-        assert not (tmp_path / "escaped").exists()
+        with subprocess.Popen(
+            [sys.executable, "-c", probe],
+            cwd=tmp_path,
+            env=os.environ | {"PYTHONPATH": str(source)},
+        ) as proc:
+            stopped = False
+            try:
+                end = time.monotonic() + 5
+                ready = tmp_path / "ready"
+                while not ready.exists() and proc.poll() is None and time.monotonic() < end:
+                    time.sleep(0.02)
+                assert ready.exists() and proc.poll() is None
+                assert not select.select([fd], [], [], 0)[0], "helper group already stopped"
+                proc.kill()
+                proc.wait(timeout=2)
+                assert select.select([fd], [], [], 3)[0], "metadata helper group survived"
+                assert os.read(fd, 1) == b""
+                stopped = True
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                group_file = tmp_path / "group"
+                if not stopped and group_file.exists() and (group := group_file.read_text()):
+                    try:
+                        os.killpg(int(group), signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
     finally:
-        proc.kill()
-        proc.wait(timeout=2)
+        os.close(fd)
 
 
 @pytest.mark.subprocess
