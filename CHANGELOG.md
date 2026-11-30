@@ -4,6 +4,22 @@ Workjig is in early development: releases may change the public API and the
 persisted run-record format without migration. Each entry states what changed
 so callers can update and decide whether existing run directories remain usable.
 
+## 0.6.0 - 2026-11-30
+
+- All worker-written files now live under the launch's `writable/` directory:
+  declared outputs under `writable/outputs/`, the structured problem report
+  at `writable/problem.json`, and optional evidence at `writable/<evidence_file>`.
+  Use `{writable_dir}` in worker arguments or `LaunchFiles.writable` for a
+  single write grant. The prompt, inputs, captured logs, and native-session
+  receipt stay at the launch root. Update scripts that assume the old layout
+  and use a fresh run directory when launch files must follow the new layout.
+- `claude_worker()` now accepts `disallowed_tools` and `effort`. Deny a tool
+  explicitly if settings may already allow it; omitting it from
+  `allowed_tools` is not a deny rule. These options are covered by
+  deterministic argument tests, not live probes.
+- The deterministic suite does less repeated timeout and retry work while
+  keeping subprocess coverage of process ownership and replay.
+
 ## 0.5.0 - 2026-11-19
 
 - Windows run-manifest readers permit atomic replacement while inspecting an
