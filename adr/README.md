@@ -21,6 +21,7 @@ turning every paragraph of that overview into a record.
 | [006](006-locate-native-sessions.md) | Retain per-launch pointers to native session logs | Accepted |
 | [007](007-normalize-call-payloads.md) | Share exact call payloads within one run | Accepted |
 | [008](008-resolve-native-sessions-on-demand.md) | Resolve native transcript paths on demand through RunView | Accepted |
+| [009](009-group-worker-written-results.md) | Group worker answers and problem reports under outputs | Accepted |
 
 ## When to write one
 

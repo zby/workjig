@@ -25,7 +25,7 @@ def _render(worker):
         "prompt": launch_dir / "prompt.txt",
         "input_dir": launch_dir / "inputs",
         "output_dir": launch_dir / "outputs",
-        "problem_file": launch_dir / "problem.json",
+        "problem_file": launch_dir / "outputs" / ".workjig" / "problem.json",
         "evidence_file": launch_dir / "evidence.json",
         "launch_dir": launch_dir,
         "workdir": Path("project"),

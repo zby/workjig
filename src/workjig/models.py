@@ -56,6 +56,7 @@ _PATH_TOKENS = {
     "prompt",
     "input_dir",
     "output_dir",
+    "output_dir_json",
     "problem_file",
     "evidence_file",
     "launch_dir",
@@ -67,7 +68,8 @@ _LAUNCH_FILE_NAMES = {
     "prompt": "prompt.txt",
     "stdout": "stdout.log",
     "stderr": "stderr.log",
-    "problem": "problem.json",
+    # Keep captured logs outside the worker-writable outputs directory.
+    "problem": "outputs/.workjig/problem.json",
     "inputs": "inputs",
     "outputs": "outputs",
 }
@@ -160,7 +162,8 @@ class CommandWorker:
     """A command template with path placeholders substituted per launch.
 
     Supported placeholders are prompt, input_dir, output_dir, problem_file,
-    evidence_file, launch_dir, and workdir. The process runs in workdir.
+    evidence_file, launch_dir, and workdir. output_dir_json inserts output_dir
+    as a quoted JSON string for structured CLI configuration. The process runs in workdir.
     output_protocol explicitly selects terminal-event classification of stdout;
     None uses process exit and the file protocol only. name is descriptive.
     """
@@ -213,7 +216,15 @@ class CommandWorker:
 
 def _replace_tokens(arg: str, paths: Mapping[str, Path]) -> str:
     # Only these exact tokens are special. Literal JSON and shell/code braces survive.
-    return _PATH_TOKEN_RE.sub(lambda match: str(paths[match.group(1)]), arg)
+    def render(match: re.Match[str]) -> str:
+        token = match.group(1)
+        if token == "output_dir_json":
+            return json.dumps(str(paths["output_dir"]), ensure_ascii=False).replace(
+                "\x7f", "\\u007f"
+            )
+        return str(paths[token])
+
+    return _PATH_TOKEN_RE.sub(render, arg)
 
 
 # Field metadata marking a Request field as an execution control.

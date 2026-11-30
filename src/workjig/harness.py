@@ -30,7 +30,7 @@ def prepare(
     input_dir = files.inputs
     output_dir = files.outputs
     input_dir.mkdir()
-    output_dir.mkdir()
+    files.problem.parent.mkdir(parents=True)
     for name, content in request.inputs.items():
         (input_dir / name).write_bytes(content.encode("utf-8"))
     prompt = files.prompt
@@ -203,7 +203,11 @@ def launch(
         )
 
     status = LaunchStatus.DELIVERED
-    problem, invalid_problem = _read_problem(paths["problem_file"])
+    problem_path = paths["problem_file"]
+    if paths["output_dir"].is_symlink() or problem_path.parent.is_symlink():
+        problem, invalid_problem = None, True
+    else:
+        problem, invalid_problem = _read_problem(problem_path)
     evidence = _read_evidence(paths["evidence_file"])
     outputs: dict[str, str] = {}
     missing: list[str] = []
@@ -223,8 +227,6 @@ def launch(
     elif process.returncode != 0 or harness_failure is not None:
         status = LaunchStatus.PROCESS_ERROR
     else:
-        if paths["output_dir"].is_symlink():
-            status = LaunchStatus.PROTOCOL_ERROR
         for name in request.required_outputs + request.optional_outputs:
             if status != LaunchStatus.DELIVERED:
                 break

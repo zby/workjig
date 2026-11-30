@@ -159,7 +159,7 @@ def test_launch_files_follow_a_copied_record_directory(records: Path, tmp_path: 
     assert files.prompt == base / "prompt.txt"
     assert files.stdout == base / "stdout.log"
     assert files.stderr == base / "stderr.log"
-    assert files.problem == base / "problem.json"
+    assert files.problem == base / "outputs" / ".workjig" / "problem.json"
     assert files.inputs == base / "inputs"
     assert files.outputs == base / "outputs"
     with pytest.raises(ValueError):

@@ -69,7 +69,7 @@ def test_simulator_problem_uses_normal_classification(tmp_path):
     assert report["status"] == "worker_problem"
     assert report["accepted"] is False
     launch = Path(report["launch_dir"])
-    assert json.loads((launch / "problem.json").read_text()) == {
+    assert json.loads((launch / "outputs" / ".workjig" / "problem.json").read_text()) == {
         "kind": "unable",
         "message": "Simulated inability to complete",
     }
