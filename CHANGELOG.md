@@ -4,6 +4,20 @@ Workjig is in early development: releases may change the public API and the
 persisted run-record format without migration. Each entry states what changed
 so callers can update and decide whether existing run directories remain usable.
 
+## 0.7.0 - 2026-12-12
+
+- Select a named worker with a plain Python mapping. See
+  `examples/worker_selection.py` for role aliases, reuse and checking replay.
+- Added `check_model(launch, *, protocol, allowed_models)` and `ModelVerdict`.
+  Check the answering launch's protected, retained stdout before publication.
+  Claude Code streaming reports and Pi's optional `responseModel` can establish
+  a match. Codex and Antigravity return `unknown`; the checker does not inspect
+  native sessions. Verdicts do not change delivery, retry accounting or the
+  run-record format.
+- Live examples use Haiku, Luna and Hydrogen Low. The smoke probe ignores
+  trailing CR and LF characters when checking a copy. Runtime delivery still
+  preserves the exact file contents.
+
 ## 0.6.0 - 2026-11-30
 
 - All worker-written files now live under the launch's `writable/` directory:
