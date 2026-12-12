@@ -12,8 +12,8 @@ from workjig.adapters import agy_worker, claude_worker, codex_worker, parse_evid
 DEFAULT_MODELS = {
     "codex": "gpt-6-luna",
     "claude": "haiku",
-    "pi": "luna",
-    "agy": "gemini-3.8-flash-low",
+    "pi": "gpt-6-luna",
+    "agy": "gemini-4-hydrogen-low",
 }
 
 
@@ -88,7 +88,7 @@ def main() -> None:
         "--model",
         help=(
             "override a single harness's default "
-            "(codex: gpt-6-luna; claude: haiku; pi: luna; agy: gemini-3.8-flash-low)"
+            "(codex: gpt-6-luna; claude: haiku; pi: gpt-6-luna; agy: gemini-4-hydrogen-low)"
         ),
     )
     args = parser.parse_args()

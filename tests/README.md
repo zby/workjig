@@ -100,6 +100,11 @@ available to your accounts. Permissions are not a sandbox: use a suitable test
 environment. No missing prerequisite, authentication failure or unavailable
 model is converted into a skip.
 
+Use Hydrogen Low for Antigravity, Luna for Codex and Pi, and Haiku for Claude
+in both live suites. Check other model names separately using the harness's
+model catalog where possible (for example, `agy models` for Carbon and Neon).
+A catalog entry establishes a name, not which model answered a request.
+
 Inspect collection without calling a harness:
 
 ```sh

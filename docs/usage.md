@@ -113,14 +113,14 @@ threads or parallel groups remain responsible for their combined concurrency.
 ```python
 from workjig.adapters import agy_worker, codex_worker, pi_worker
 
-codex = codex_worker("gpt-6.1-sol", sandbox="workspace-write", effort="low")
+codex = codex_worker("gpt-6-luna", sandbox="workspace-write", effort="low")
 pi = pi_worker(
-    "gpt-6.1-sol",
+    "gpt-6-luna",
     provider="openai",
     tools=("read", "write"),
     project_trust="no-approve",
 )
-agy = agy_worker("gemini-3.8-flash-low")
+agy = agy_worker("gemini-4-hydrogen-low")
 ```
 
 Pass one of these as the request's `worker`. Put the run records inside a
@@ -167,10 +167,12 @@ worker share identity; changing the concrete worker changes work material.
 Keep the role out of the call ID and task if aliases should reuse a delivery.
 
 **Before trusting a match**, ensure the original physical launch used
-`retain_logs=True` and the worker could not create or replace files at the
-launch root. Restrict its writes to `writable/`. If retention or log integrity
-is unknown, withhold publication. The record does not store retention: with
-`retain_logs=False` Workjig creates no `stdout.log`, but a file placed there
+`retain_logs=True` and protect the captured log against replacement or edits.
+Limit task writes to `writable/`. Pi without native session tracking also writes
+session files in the launch root; account for this when setting permissions.
+If retention or log integrity is unknown, withhold publication. The record
+omits retention: with `retain_logs=False` Workjig creates no `stdout.log`,
+but a file placed there
 can still produce a match. Enabling retention on replay does not fix that.
 
 ```python
@@ -479,8 +481,8 @@ and resume. To run all four real, credential-using probes deliberately:
 uv run python examples/smoke_harness.py all /tmp/my-harness-probes
 ```
 
-Defaults: Codex **gpt-6-luna**, Claude **haiku**, Pi **luna** (provider `openai`),
-Antigravity CLI **gemini-3.8-flash-low**.
+Defaults: Codex **gpt-6-luna**, Claude **haiku**, Pi **gpt-6-luna** (provider `openai`),
+Antigravity CLI **gemini-4-hydrogen-low**.
 Install and authenticate each CLI first; models must be available through your
 configured account. These are requested model names, not verified served-model
 identities. The command runs sequentially, with separate `codex`, `claude`, `pi`
@@ -502,7 +504,7 @@ To run just one harness, or override its model:
 uv run python examples/smoke_harness.py codex /tmp/my-codex-probe
 uv run python examples/smoke_harness.py pi /tmp/my-pi-probe
 uv run python examples/smoke_harness.py claude /tmp/my-claude-probe --model haiku
-uv run python examples/smoke_harness.py agy /tmp/my-agy-probe --model gemini-3.8-flash-low
+uv run python examples/smoke_harness.py agy /tmp/my-agy-probe --model gemini-4-hydrogen-low
 ```
 
 `--model` applies only to single-harness commands, not `all`.

@@ -114,18 +114,18 @@ the request (install and authenticate the corresponding CLI first):
 from workjig.adapters import agy_worker, codex_worker, pi_worker
 
 # Codex CLI: choose a model available to your account.
-worker = codex_worker("gpt-6.1-sol", sandbox="workspace-write", effort="low")
+worker = codex_worker("gpt-6-luna", sandbox="workspace-write", effort="low")
 
 # Or Pi CLI: choose a provider and model available to your account.
 worker = pi_worker(
-    "gpt-6.1-sol",
+    "gpt-6-luna",
     provider="openai",
     tools=("read", "write"),
     project_trust="no-approve",
 )
 
 # Or Antigravity CLI (agy): choose a model available to your account.
-worker = agy_worker("gemini-3.8-flash-low")
+worker = agy_worker("gemini-4-hydrogen-low")
 ```
 
 These factories construct command configurations, not model clients. See
