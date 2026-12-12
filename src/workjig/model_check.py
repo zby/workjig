@@ -76,6 +76,14 @@ class _Observations:
             return
         message = record.get("message")
         if isinstance(message, dict) and message.get("role") == "assistant":
+            # Pi can emit an empty provider error before an automatic retry.
+            # Partial responses and any reported execution ID still count.
+            if (
+                message.get("stopReason") == "error"
+                and message.get("content") == []
+                and "responseModel" not in message
+            ):
+                return
             self.add(message.get("responseModel"), "message_end.message.responseModel")
             self.answering = message.get("stopReason") == "stop"
 
@@ -85,6 +93,8 @@ def check_model(
 ) -> ModelVerdict:
     """Check one delivery against a nonempty set of exact IDs, without starting work.
 
+    Require known retention and protected logs for this physical launch:
+    the record cannot distinguish a capture from a file placed at its path.
     Supply the answering worker's output_protocol. Only a match establishes
     acceptance under this policy. Missing or ambiguous logs cannot establish it.
     """

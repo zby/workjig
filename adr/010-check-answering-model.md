@@ -41,6 +41,13 @@ binds a reliable model report to a specific response. A minimal probe is one
 tracked file-producing launch per unsupported CLI, comparing its response
 events and corresponding native transcript against the requested setting.
 
-This trusts the CLI and the retained log at its original path; it does not
-attest to backend routing. Missing logs can prevent acceptance on replay,
+An empty Pi provider error with no response model can precede a successful
+[automatic retry](evidence/terminal-failures/captures/pi-recover/stdout.jsonl).
+It supplies no answer. Count partial responses and reported models even on errors.
+
+This trusts the CLI and requires a protected log retained at its original path;
+it does not attest to backend routing. The launch record does not identify
+retention. With retention off, a file placed at that path is not a capture,
+but is indistinguishable to this check. Callers must establish retention for
+the original launch, not merely the current run. Missing logs can prevent acceptance on replay,
 without invalidating delivery. See [usage](../docs/usage.md#select-a-worker-and-check-the-answering-model).

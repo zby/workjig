@@ -132,24 +132,19 @@ Choose a storage change from those requirements rather than anticipated scale.
 
 ## Harness evidence remains explicit
 
-Generic execution uses process outcomes and the file protocol. Harness-specific
-stdout parsing is a separate helper; requested model identity is not treated
-as proof of the model actually served. Raw logs remain available for inspection.
+Generic commands use process outcomes and the file protocol. Harness adapters
+declare the protocol used to classify terminal events, not arbitrary log text
+([ADR 002](../adr/002-classify-terminal-harness-failures.md)). A structured
+worker problem can also report a usage stop.
 
-This keeps the generic launcher independent of changing CLI event schemas.
-The tradeoff is that consumers needing reported model identity or harness error
-flags must parse the logs themselves. A `delivered` outcome does not summarize
-every event in those logs.
+A delivered outcome does not summarize every event. Callers can inspect
+retained logs with `parse_evidence` or evaluate model reports for acceptance
+with `check_model` ([ADR 010](../adr/010-check-answering-model.md)). Requested
+settings are not proof of execution. Model verdicts are neither stored in run
+records nor used for settlement, so a caller can recheck under a new policy.
 
-Usage-limit detection currently combines a structured worker problem with a
-case-insensitive log phrase on nonzero exit. The phrase can occur in task or
-tool content, so it can suppress retries for an unrelated failure. The
-worker-written problem is also a report, not independently authenticated
-provider evidence.
-
-**Reevaluate when:** consumer provenance requirements or observed
-misclassification justify integrating specific structured harness events into
-records or outcome classification.
+**Reevaluate when:** consumers need provenance independent of retained logs,
+or observed misclassification justifies new terminal signals.
 
 ## Launch vocabulary
 

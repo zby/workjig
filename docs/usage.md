@@ -166,6 +166,13 @@ The selected command stays fixed across retries. Two keys pointing at the same
 worker share identity; changing the concrete worker changes work material.
 Keep the role out of the call ID and task if aliases should reuse a delivery.
 
+**Before trusting a match**, ensure the original physical launch used
+`retain_logs=True` and the worker could not create or replace files at the
+launch root. Restrict its writes to `writable/`. If retention or log integrity
+is unknown, withhold publication. The record does not store retention: with
+`retain_logs=False` Workjig creates no `stdout.log`, but a file placed there
+can still produce a match. Enabling retention on replay does not fix that.
+
 ```python
 from workjig import Request, check_model
 
@@ -196,14 +203,14 @@ incomplete terminal evidence or an unsupported protocol.
 
 | Harness | Execution evidence in retained stdout |
 |---|---|
-| Claude Code | Require a top-level `assistant.message.model`. Check all assistant IDs, plus every `result.modelUsage` key and any `canonicalModel` values. Include both spellings in the allowlist if they differ. Usage alone cannot identify the answer. |
-| Pi | Require `message_end.message.responseModel` on each completed assistant message, through a successful stop and settlement. `message.model` is requested, not served. |
+| Claude Code | Require a top-level `assistant.message.model`. Check all assistant IDs, plus every `result.modelUsage` key and any `canonicalModel` values. Include both spellings in the allowlist if they differ. Auxiliary usage counts too, even if it did not produce the final answer. Usage alone cannot identify the answer. |
+| Pi | Require `message_end.message.responseModel` through a successful stop and settlement. Check all completed assistant messages except empty errors with no `responseModel` field. `message.model` is requested, not served. Positive evidence is documented and tested synthetically, not observed in the recorded probes. |
 | Codex | `unknown`: a thread ID and completed turn do not establish the served model. |
 | Antigravity | `unknown`: `init.model` is an initial setting, not a response identifier. |
 
 These are harness reports, not attestation. Trust the harness and protect the
 logs; they are not immutable payloads. The check neither follows moved runs nor
-resolves external sessions. A native session locator, worker-written evidence,
+resolves external sessions. A native session locator, `LaunchRecord.evidence`,
 command argument or answer text cannot establish a match. Recheck on replay:
 policy or log availability may have changed. Withholding publication leaves
 delivery and spent allowances intact. This check covers one launch, not any

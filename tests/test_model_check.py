@@ -17,7 +17,9 @@ from workjig import (
     check_model,
     read_run,
 )
+from workjig.outcomes import terminal_failure
 
+CAPTURES = Path(__file__).parents[1] / "adr/evidence/terminal-failures/captures"
 CLAUDE = "claude-stream-json"
 ANSWER = {"type": "assistant", "message": {"model": "small-v1"}}
 SUCCESS = {"type": "result", "subtype": "success", "is_error": False}
@@ -93,12 +95,55 @@ def test_earlier_disallowed_use_not_hidden_by_last_message(launch, protocol, eve
 
 @pytest.mark.unit
 def test_saved_claude_local_provider_stream(launch):
-    captures = Path(__file__).parents[1] / "adr/evidence/terminal-failures/captures"
-    log(launch, (captures / "claude-success/stdout.jsonl").read_text(encoding="utf-8"))
+    log(launch, (CAPTURES / "claude-success/stdout.jsonl").read_text(encoding="utf-8"))
     ids = {"claude-haiku-4-5-20251001", "claude-haiku-4-5"}
     result = check_model(launch, protocol=CLAUDE, allowed_models=ids)
     assert result.verdict == "match"
     assert result.observed_models == ids
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("capture", ["pi-success", "pi-recover"])
+def test_pi_captures_need_response_model_on_answer(launch, capture):
+    raw = (CAPTURES / capture / "stdout.jsonl").read_text(encoding="utf-8")
+    log(launch, raw)
+    assert check_model(launch, protocol="pi-json", allowed_models={"X"}).verdict == "unknown"
+
+    # Add a synthetic served-model ID only on the answer, not the failed attempt.
+    events = [json.loads(line) for line in raw.splitlines()]
+    for event in events:
+        if event["type"] == "message_end" and event["message"].get("stopReason") == "stop":
+            event["message"]["responseModel"] = "X"
+    log(launch, *events)
+    assert check_model(launch, protocol="pi-json", allowed_models={"X"}).verdict == "match"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        (pi_message(stopReason="error", content=["partial"]), "unknown"),
+        (pi_message(stopReason="error", content=[], responseModel="other"), "mismatch"),
+    ],
+)
+def test_pi_retry_does_not_hide_partial_or_identified_responses(launch, error, expected):
+    log(launch, error, {"type": "auto_retry_start"}, pi_message(responseModel="X"), SETTLED)
+    assert check_model(launch, protocol="pi-json", allowed_models={"X"}).verdict == expected
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("main", [[ANSWER], [], [{"type": "assistant", "message": {}}]])
+def test_disallowed_child_outweighs_allowed_or_missing_main_evidence(launch, main):
+    child = dict(ANSWER, parent_tool_use_id="child", message={"model": "other"})
+    log(launch, child, *main, SUCCESS)
+    assert check_model(launch, protocol=CLAUDE, allowed_models={"small-v1"}).verdict == "mismatch"
+
+
+@pytest.mark.unit
+def test_duplicate_fields_only_invalidate_acceptance(launch):
+    log(launch, '{"type":"assistant","message":{"model":"x","model":"small-v1"}}', SUCCESS)
+    assert terminal_failure(CLAUDE, Path(launch.launch_dir, "stdout.log")) is None
+    assert check_model(launch, protocol=CLAUDE, allowed_models={"small-v1"}).verdict == "unknown"
 
 
 @pytest.mark.unit
@@ -118,7 +163,6 @@ def test_pi_only_served_model_counts(launch):
         (CLAUDE, []),
         (CLAUDE, [ANSWER]),
         (CLAUDE, [ANSWER, "bad JSON", SUCCESS]),
-        (CLAUDE, ['{"type":"assistant","message":{"model":"x","model":"small-v1"}}', SUCCESS]),
         (CLAUDE, [ANSWER, dict(SUCCESS, modelUsage=["small-v1"])]),
         (CLAUDE, [ANSWER, dict(SUCCESS, modelUsage={"small-v1": None})]),
         (CLAUDE, [ANSWER, {"type": "assistant", "message": {}}, SUCCESS]),
@@ -151,6 +195,29 @@ def test_insufficient_evidence(launch, protocol, events):
 def test_invalid_policy(launch, invalid):
     with pytest.raises(ValueError, match="allowed_models"):
         check_model(launch, protocol=CLAUDE, allowed_models=invalid)
+
+
+@pytest.mark.subprocess
+def test_log_path_alone_cannot_establish_retention(tmp_path):
+    script = """
+import sys
+from pathlib import Path
+Path(sys.argv[1], 'answer').write_text('draft')
+Path(sys.argv[2], 'stdout.log').write_text(sys.argv[3])
+print(sys.argv[4])
+"""
+    fake = "\n".join(map(json.dumps, [ANSWER, SUCCESS]))
+    worker = CommandWorker(
+        (sys.executable, "-c", script, "{output_dir}", "{launch_dir}", fake, json.dumps(SUCCESS)),
+        output_protocol=CLAUDE,
+    )
+    with Run(tmp_path / "records", tmp_path, retain_logs=False) as run:
+        result = run.call(Request("draft", "Write", {}, ("answer",), worker))
+    assert result.status == "delivered"
+    # Outside the documented trust boundary: the worker created this file,
+    # not the runtime. Never authorize publication on path presence alone.
+    check = check_model(result.launches[-1], protocol=CLAUDE, allowed_models={"small-v1"})
+    assert check.verdict == "match"
 
 
 @pytest.mark.subprocess

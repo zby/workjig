@@ -1,5 +1,13 @@
 # Examples
 
+## Named workers and model checks
+
+Run `uv run python examples/worker_selection.py` without credentials. Two
+deterministic commands demonstrate role selection, reuse under an alias and
+withholding a replayed draft under a stricter model policy. See the
+[log trust requirements](../docs/usage.md#select-a-worker-and-check-the-answering-model)
+before using this check for publication.
+
 ## Ordinary-file workflow
 
 `ordinary_files.py` runs two independent producers in parallel, freezes their
