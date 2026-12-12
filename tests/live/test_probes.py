@@ -1,4 +1,4 @@
-"""Run the real probe CLI, including exact file checks and committed reuse."""
+"""Run the real probe CLI, including copy checks and committed reuse."""
 
 import json
 import runpy
@@ -17,7 +17,7 @@ def test_real_probe(harness, tmp_path, monkeypatch, capsys):
     assert shutil.which(harness), f"Install and authenticate {harness}; its CLI must be on PATH"
     monkeypatch.setattr(sys, "argv", [str(EXAMPLE), harness, str(tmp_path)])
     # No outer controller subprocess: normal Run owns and bounds each harness.
-    # The command itself verifies exact output contents and repeat-call reuse.
+    # The command itself checks copied text (ignoring trailing line endings) and repeat-call reuse.
     runpy.run_path(str(EXAMPLE), run_name="__main__")
     report = json.loads(capsys.readouterr().out)
     assert report["harness"] == harness

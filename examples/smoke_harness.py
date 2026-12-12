@@ -17,6 +17,11 @@ DEFAULT_MODELS = {
 }
 
 
+def _matches_source(answer: str, source: str) -> bool:
+    # Exercise content delivery, not the model's choice of final line endings.
+    return answer.rstrip("\r\n") == source.rstrip("\r\n")
+
+
 def probe(harness: str, workdir: Path, model: str, *, verbose: bool = True) -> dict[str, object]:
     workdir.mkdir(parents=True, exist_ok=True)
     if harness == "codex":
@@ -54,7 +59,7 @@ def probe(harness: str, workdir: Path, model: str, *, verbose: bool = True) -> d
         report.update(status=result.status, launches=len(result.launches))
         if result.status != "delivered":
             return report
-        if result.outputs["answer.txt"] != request.inputs["source.txt"]:
+        if not _matches_source(result.outputs["answer.txt"], request.inputs["source.txt"]):
             raise ValueError("delivered output does not match source.txt")
         repeated = run.call(request)
         if not (

@@ -69,9 +69,9 @@ This is collection separation, not a suite of automatically skipped tests.
 | `test_collection.py` | Default exclusion, explicit-file guard and opted-in collection of live tests | Unit |
 | `examples/test_examples.py` | README snippets, every example's help entry point, and single/all probe commands with substitutes | Mixed |
 | `examples/test_simulated_harness.py` | Script-backed example delivery, effects, synthetic logs, replay and worker problems | Subprocess |
-| `examples/test_smoke.py` | Manual probe-command argument validation; launches no harness | Unit |
+| `examples/test_smoke.py` | Manual probe argument and content validation; launches no harness | Unit |
 | `live/test_readme.py` | README Claude example and Codex/Pi/Antigravity alternatives: delivery and reuse | Live subprocess |
-| `live/test_probes.py` | Real single-harness probe commands: exact file copy and reuse | Live subprocess |
+| `live/test_probes.py` | Real single-harness probe commands: copied text and reuse | Live subprocess |
 
 `unit` includes temporary-file tests, not just pure in-memory functions.
 `subprocess` includes tests whose fixtures launch workers, even if the assertion
@@ -128,8 +128,9 @@ checks reuse without an additional launch. The full suite permits up to eight
 launches (four README calls and four probe calls), with up to 24 minutes of
 worker wait time plus setup/cleanup overhead. It has no automatic retries.
 README cases check delivery of a nonempty summary, not its semantic quality;
-probe cases check an exact file copy. The single/all command dispatch is also
-tested deterministically, without repeating all live calls in `all` mode.
+probe cases compare copied text ignoring only trailing CR and LF characters.
+Single/all command dispatch is tested deterministically without repeating
+all live calls in `all` mode.
 
 Select a narrower operation to spend less usage:
 

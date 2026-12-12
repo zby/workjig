@@ -487,8 +487,9 @@ Install and authenticate each CLI first; models must be available through your
 configured account. These are requested model names, not verified served-model
 identities. The command runs sequentially, with separate `codex`, `claude`, `pi`
 and `agy` subdirectories. Each probe allows one launch with a 180-second timeout,
-checks an exact file copy and verifies cached reuse. It prints one JSON report
-per harness, attempts all four even after a probe fails, and exits nonzero if
+checks copied text ignoring only trailing CR and LF characters, and verifies
+cached reuse. It prints one JSON report per harness, attempts all four even
+after a probe fails, and exits nonzero if
 any probe fails. Keyboard interruption still stops the command.
 
 Use a fresh root directory for a fresh set of model calls. Repeating a successful

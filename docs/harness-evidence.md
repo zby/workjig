@@ -264,6 +264,11 @@ and three exact copies passed their reuse checks. The Hydrogen copy delivered
 committed text agreed. The exact-copy check failed before replay; this was a
 content failure, not a transport failure.
 
+A follow-up check ignored only trailing CR and LF characters. All four saved
+probe deliveries then passed the comparison and replayed the same launch,
+including Hydrogen. New launches were disabled during this check; this was
+not a second live suite.
+
 | CLI | Requested | Copy / README | `check_model` on both launches |
 |---|---|---|---|
 | Claude Code 2.1.341 | `haiku` | pass / pass | `match` for `claude-haiku-5-5` (assistant and usage reports) |
