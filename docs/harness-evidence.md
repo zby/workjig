@@ -252,3 +252,31 @@ another model invocation.
   (from `init.model`; not an independent served-model claim).
 
 No real quota exhaustion or authentication failure was induced in this probe.
+
+## Four-harness live suite, 2026-12-12
+
+At `0a40105`, `uv run pytest tests/live --live-smoke -v` on Linux with
+Python 3.13.1 made eight authenticated launches, one per case with a 180-second
+limit and no Workjig retries. All eight delivered files and had zero stdout
+parse errors. **Seven tests passed, one failed.** All four README examples
+and three exact copies passed their reuse checks. The Hydrogen copy delivered
+`headless-probe-7391` without the source's final LF. The output on disk and
+committed text agreed. The exact-copy check failed before replay; this was a
+content failure, not a transport failure.
+
+| CLI | Requested | Copy / README | `check_model` on both launches |
+|---|---|---|---|
+| Claude Code 2.1.341 | `haiku` | pass / pass | `match` for `claude-haiku-5-5` (assistant and usage reports) |
+| Codex 0.177.1 | `gpt-6-luna` | pass / pass | `unknown`: no response model in stdout |
+| Pi 1.10.0 (OpenAI) | `gpt-6-luna` | pass / pass | `unknown`: `message.model` present, `responseModel` absent |
+| Antigravity 1.5.30 | `gemini-4-hydrogen-low` | fail / pass | `unknown`: only `init.model` in stdout |
+
+Separate inspection of the native transcripts for these session IDs found
+four Codex `token_usage_record` events per launch with `payload.model` set to
+`gpt-6-luna` alongside response ID and usage fields. Both Antigravity
+`transcript.jsonl` files had four `PLANNER_RESPONSE` records apiece with
+`model: gemini-4-hydrogen-low`. These are candidate sources, not inputs to
+`check_model`. Agreement with the requested ID does not distinguish an echoed
+setting from an actual response model. These cases did not exercise fallback
+or mixed routing. Pi's native messages did not supply `responseModel` either.
+Raw artifacts are private and not included in the repository.
