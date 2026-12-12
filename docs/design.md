@@ -88,6 +88,11 @@ acceptance is separate: a resumed workflow reruns its checks against the
 intended input snapshot. It must not use changing sibling output state as an
 implicit input to a parallel check.
 
+Worker roles are caller-side lookups, not separate identity material. A workflow
+may check the answering launch's reported model IDs against an exact allowlist
+on delivery and replay. A mismatch or insufficient evidence can block acceptance,
+never delivery, and cannot authorize a retry. See [ADR 010](../adr/010-check-answering-model.md).
+
 A call's history exists only together with its first launch reservation; a
 record holding a call with no launches is rejected. Committed records can also
 be read without the lock, as a validated snapshot that may already be stale.

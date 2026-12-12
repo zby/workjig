@@ -22,6 +22,7 @@ turning every paragraph of that overview into a record.
 | [007](007-normalize-call-payloads.md) | Share exact call payloads within one run | Accepted |
 | [008](008-resolve-native-sessions-on-demand.md) | Resolve native transcript paths on demand through RunView | Accepted |
 | [009](009-group-worker-written-results.md) | Group worker-written files under one writable directory | Accepted |
+| [010](010-check-answering-model.md) | Check model evidence on the answering launch | Accepted |
 
 ## When to write one
 

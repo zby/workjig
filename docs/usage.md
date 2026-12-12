@@ -158,6 +158,60 @@ its display `name` never selects a parser. Protocol selection is part of request
 identity, so adding it to an existing request creates a different identity,
 not a continuation of the old launch allowance.
 
+### Select a worker and check the answering model
+
+Keep roles in an ordinary mapping of names to configured workers. Lookup happens
+before `Run.call`, so a missing key raises `KeyError` without a reservation.
+The selected command stays fixed across retries. Two keys pointing at the same
+worker share identity; changing the concrete worker changes work material.
+Keep the role out of the call ID and task if aliases should reuse a delivery.
+
+```python
+from workjig import Request, check_model
+
+workers = {"light": light_worker, "main": main_worker}
+worker = workers[role]
+request = Request("draft", "Write a draft", {}, ("answer.txt",), worker=worker)
+result = run.call(request)
+if result.status == "delivered":  # includes replay
+    check = check_model(
+        result.launches[-1],
+        protocol=request.worker.output_protocol,
+        allowed_models={"claude-haiku-5-5"},
+    )
+    if check.verdict == "match":
+        validate_and_publish(result.outputs["answer.txt"])
+```
+
+`workjig.check_model(launch, *, protocol, allowed_models) -> ModelVerdict`
+reads the delivered launch's retained `stdout.log` at its original
+`launch_dir`. Supply that worker's protocol and a nonempty set of exact IDs
+(invalid sets raise `ValueError`). Resolve aliases yourself; a prefix is not
+a match. The frozen verdict includes `observed_models` and `sources` (sets of
+identifiers and reporting field paths, respectively). In a valid stream a
+confirmed disallowed ID yields `mismatch`, even alongside allowed ones.
+A `match` requires an identified answer and all relevant reports allowed.
+Otherwise the verdict is `unknown`, including for missing logs, invalid JSONL,
+incomplete terminal evidence or an unsupported protocol.
+
+| Harness | Execution evidence in retained stdout |
+|---|---|
+| Claude Code | Require a top-level `assistant.message.model`. Check all assistant IDs, plus every `result.modelUsage` key and any `canonicalModel` values. Include both spellings in the allowlist if they differ. Usage alone cannot identify the answer. |
+| Pi | Require `message_end.message.responseModel` on each completed assistant message, through a successful stop and settlement. `message.model` is requested, not served. |
+| Codex | `unknown`: a thread ID and completed turn do not establish the served model. |
+| Antigravity | `unknown`: `init.model` is an initial setting, not a response identifier. |
+
+These are harness reports, not attestation. Trust the harness and protect the
+logs; they are not immutable payloads. The check neither follows moved runs nor
+resolves external sessions. A native session locator, worker-written evidence,
+command argument or answer text cannot establish a match. Recheck on replay:
+policy or log availability may have changed. Withholding publication leaves
+delivery and spent allowances intact. This check covers one launch, not any
+unreported delegation or external effects.
+
+Run `uv run python examples/worker_selection.py` for a credential-free example.
+See [ADR 010](../adr/010-check-answering-model.md) for the evidence limits.
+
 ### Optional raw launch logs
 
 `Run(records, workdir, retain_logs=True)` is the default. Set `retain_logs=False`

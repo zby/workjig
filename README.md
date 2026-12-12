@@ -135,6 +135,11 @@ see the [simulated harness example](examples/README.md#script-backed-simulated-h
 The [ordinary-file example](examples/README.md#ordinary-file-workflow) demonstrates
 checks, corrections and resume without a model.
 
+To select a named worker, pass `worker=workers[role]` from a Python mapping.
+Use [`check_model`](docs/usage.md#select-a-worker-and-check-the-answering-model)
+on the answering launch before accepting a new or replayed delivery.
+Try `uv run python examples/worker_selection.py` without credentials.
+
 ## Guarantees and boundaries
 
 - **Reuse:** reopening a run reuses committed results only when the stable call

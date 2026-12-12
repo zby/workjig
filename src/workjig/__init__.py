@@ -1,6 +1,7 @@
 """Run headless LLM coding harnesses as subprocess workers with durable results."""
 
 from .locking import RunBusyError, busy, hold
+from .model_check import ModelVerdict, check_model
 from .models import (
     CallResult,
     CommandWorker,
@@ -17,6 +18,8 @@ from .run import Run, UncertainLaunchError
 from .view import RecordedCall, RunView, read_run
 
 __all__ = [
+    "ModelVerdict",
+    "check_model",
     "NativeSession",
     "LaunchFiles",
     "LaunchRecord",

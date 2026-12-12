@@ -10,7 +10,7 @@ import json
 import os
 import re
 import stat
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import BinaryIO
@@ -50,29 +50,49 @@ def stdout_reader(source: Path | BinaryIO) -> Iterator[BinaryIO]:
         yield stream
 
 
-def _records(stream: BinaryIO, key: str) -> Iterator[dict[str, object]]:
+def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("ambiguous harness event")
+    return result
+
+
+_Observer = Callable[[dict[str, object]], None]
+
+
+def _records(stream: BinaryIO, key: str, observe: _Observer | None) -> Iterator[dict[str, object]]:
     stream.seek(0)
     # JSONL is LF-delimited; Unicode paragraph separators are valid string data.
     for raw_line in stream:
         line = raw_line.decode("utf-8")
         if not line.strip():
             continue
-        value = json.loads(line, parse_constant=_reject_constant)
+        value = json.loads(
+            line,
+            parse_constant=_reject_constant,
+            object_pairs_hook=_unique_fields if observe is not None else None,
+        )
         if not isinstance(value, dict) or not isinstance(value.get(key), str):
             raise ValueError("invalid harness event")
+        if observe is not None:
+            observe(value)
         yield value
 
 
-def terminal_failure(protocol: str, stdout: Path | BinaryIO) -> str | None:
+def terminal_failure(
+    protocol: str, stdout: Path | BinaryIO, *, observe: _Observer | None = None
+) -> str | None:
     """Return usage_limit/process_error, or None after a successful terminal event.
 
     Missing or malformed completion evidence is process_error. The caller still
     checks process exit, cleanup, worker problems and delivered files.
+    Post-delivery evidence checks can observe the same events in a single
+    pass, rejecting ambiguous duplicate fields without changing settlement.
     """
     parser, key = _PARSERS[protocol]
     try:
         with stdout_reader(stdout) as stream:
-            return parser(_records(stream, key))
+            return parser(_records(stream, key, observe))
     except (OSError, UnicodeError, ValueError, RecursionError):
         return "process_error"
 
